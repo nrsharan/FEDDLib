@@ -190,7 +190,8 @@ to 2e-4), which are more than 100 times smaller than the von Mises stress.
   values. Not part of the times above; from 540 to 545 s it took the tangent assembly
   from 85 to 49 s and the run from 391 to 321 s, with all fields within 1e-7.
 - `Predictor` `Linear` (`Timestepping Parameter`; default `Constant`): a time
-  step's Newton iteration starts from the extrapolated last time step.
+  step's Newton iteration starts from the extrapolated last time step. If that
+  fails, the time step is first repeated from the last solution with the same size.
 - `Forcing Term Maximum Tolerance` 0.01 (`solverParameters.xml`; 0.001 in the cases).
 - `Level Combination` `Multiplicative`
   (`preconditionerParameters_Structure.xml`; `Additive` in the cases). This needs
@@ -202,6 +203,11 @@ to 2e-4), which are more than 100 times smaller than the von Mises stress.
 `Predictor` starts from a larger residual, so the relative residual test
 (`relNonLinTol`) is met later or at a larger residual, and more time steps end on
 the update test (`updateTol`).
+
+Where time steps fail and are repeated, the end result depends on round-off. For dan
+with 10 % kappa from 615 to 625 s, two runs with identical settings but different
+builds end with corner displacements 0.6 % apart. All settings above took that window
+in 1830 s instead of 3405 s, and their result lies between those two.
 
 ## Output of a run
 

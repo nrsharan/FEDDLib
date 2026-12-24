@@ -1254,7 +1254,8 @@ void DAESolverInTime<SC,LO,GO,NO>::advanceInTimeSCI()
     // u_n the time step starts from; Linear extrapolates the last time step, u_n + dt / dt_n (u_n - u_{n-1}).
     // Linear falls back to Constant where the rate may jump or is unknown: in the first time step (also
     // after a restart), in one that starts at a segment's start or where a smooth-muscle response switches,
-    // and when a time step is repeated.
+    // and when a time step is repeated. If a time step that started from the extrapolated solution fails, it is
+    // first repeated from u_n with the same size: the extrapolated state itself may be the reason.
     std::string predictor = parameterList_->sublist("Timestepping Parameter").get("Predictor", std::string("Constant"));
     TEUCHOS_TEST_FOR_EXCEPTION( predictor != "Constant" && predictor != "Linear", std::runtime_error, "Predictor must be Constant or Linear, not " + predictor + ".");
     bool linearPredictor = predictor == "Linear";
@@ -1468,7 +1469,8 @@ void DAESolverInTime<SC,LO,GO,NO>::advanceInTimeSCI()
         problemTime_->updateTime ( time ); // Synchronize timestep to the timeProblem timestepper (t_n+1)
         
         // After everything that needs u_n as the solution (previous time steps, element state)
-        if (attempt == 0 && !solutionNm1.is_null() && dtLastStep > 0.){
+        bool predicted = attempt == 0 && !solutionNm1.is_null() && dtLastStep > 0.;
+        if (predicted){
             double ratio = dt / dtLastStep;
             problemTime_->getSolution()->update( -ratio, *solutionNm1, 1. + ratio );
         }
@@ -1540,6 +1542,17 @@ void DAESolverInTime<SC,LO,GO,NO>::advanceInTimeSCI()
             std::ostringstream grew;
             grew << "the residual grew from " << nlSolver.initialResidualNorm() << " to " << nlSolver.finalResidualNorm();
             reason = grew.str();
+        }
+
+        if (predicted){
+            if (verbose_)
+                std::cout << " [adaptive] t = " << timeStart + dt << ": the time step of " << dt << " failed (" << reason << ") from the extrapolated solution; repeating it from the last one" << std::endl;
+            *timeSteppingTool_ = *savedTimeSteppingTool;
+            this->problemTime_->restoreState();
+            sci->restoreStepState();
+            sci->setAdaptiveStep(true, acceptingElementFailures);
+            repeatedTimeSteps++;
+            continue;
         }
 
         // Repeat the time step from the state it started from with a smaller time step size
