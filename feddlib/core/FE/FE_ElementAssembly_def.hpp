@@ -1726,7 +1726,7 @@ void FE_ElementAssembly<SC,LO,GO,NO>::updateSolutionAssemblyFEElements(MultiVect
 }
 
 template <class SC, class LO, class GO, class NO>
-void FE_ElementAssembly<SC,LO,GO,NO>::postProcessing(std::string type, MultiVectorPtr_Type &postProcessingVec)
+void FE_ElementAssembly<SC,LO,GO,NO>::postProcessing(std::string type, MultiVectorPtr_Type &postProcessingVec, bool compute)
 {
     // Map for temporary vectors for import and export
     MapConstPtr_Type mapRep = this->domainVec_[0]->getMapRepeated();
@@ -1760,7 +1760,8 @@ void FE_ElementAssembly<SC,LO,GO,NO>::postProcessing(std::string type, MultiVect
     for (UN T=0; T<assemblyFEElements_.size(); T++) {
 
         vec_LO_Type nodeList = elements->getElement(T).getVectorNodeList();
-        assemblyFEElements_[T]->postProcessing();
+        if (compute)
+            assemblyFEElements_[T]->postProcessing();
         vec2D_dbl_ptr_Type postProcessingData = assemblyFEElements_[T]->getPostProcessingData();
         
         for(int i=0; i< 10; i++){

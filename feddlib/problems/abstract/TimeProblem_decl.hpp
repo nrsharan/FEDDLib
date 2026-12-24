@@ -335,6 +335,7 @@ private:
                             const ::Thyra::ModelEvaluatorBase::OutArgs<SC> &outArgs) const;
     
     mutable bool precInitOnly_; //Help variable to signal that we constructed the initial preconditioner for NOX with the Stokes system and we do not need to compute it if fill_W_prec is called for the first time. However, the preconditioner is only correct if a Stokes system is solved in the first nonlinear iteration. This only affects the block preconditioners of Teko
+    mutable Teuchos::RCP<Thyra::LinearOpBase<SC> > systemOperator_; // the operator create_W_op() returned ("Skip Redundant Assembly")
 
     void initExporter(std::string fileName  );
     void initCheckPoints();

@@ -113,7 +113,8 @@ public:
     // innerhalb einer Zeitschleife konstant ist.
     void setSolidMassmatrix( MatrixPtr_Type& massmatrix ) const;
 
-    void computeSolidRHSInTime() const;
+    /// The external load; with a load that depends on the solution also its tangent, added to the system, if tangent is true
+    void computeSolidRHSInTime(bool tangent = true) const;
     
     void computeChemRHSInTime() const;
 

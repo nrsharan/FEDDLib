@@ -1273,14 +1273,25 @@ Teuchos::RCP<Thyra::LinearOpBase<SC> > TimeProblem<SC,LO,GO,NO>::create_W_op()
 {
 
 
+    // Every time step's Newton iteration asks for an operator and fills it in evalModelImpl() before using it. With
+    // "Skip Redundant Assembly" the one of the first time step is used again instead of assembling a residual and a
+    // tangent only to create it. The matrix must keep its sparsity pattern.
+    bool keepOperator = this->parameterList_->sublist("General").get("Skip Redundant Assembly",false) && this->parameterList_->sublist("General").get("Preconditioner Method","Monolithic") == "Monolithic";
+    if ( keepOperator && !systemOperator_.is_null() )
+        return systemOperator_;
+
     this->calculateNonLinResidualVec( "standard", time_ );
     this->assemble("Newton");
     
 //    TEUCHOS_TEST_FOR_EXCEPTION( true, std::logic_error, "we need to fix the operators and preconditioners for TimeProblem NOX setup.");
     
     std::string type = this->parameterList_->sublist("General").get("Preconditioner Method","Monolithic");
-    if ( type  == "Monolithic" )
-        return create_W_op_Monolithic( );
+    if ( type  == "Monolithic" ){
+        Teuchos::RCP<Thyra::LinearOpBase<SC> > W_op = create_W_op_Monolithic( );
+        if ( keepOperator )
+            systemOperator_ = W_op;
+        return W_op;
+    }
     else
         return create_W_op_Block( );
 }
@@ -1432,14 +1443,28 @@ void TimeProblem<SC,LO,GO,NO>::evalModelImplMonolithic( const Thyra::ModelEvalua
             Teuchos::RCP<TpetraMatrix_Type> tpetraMatTpetra = W_systemTpetraNonConst; //xTpetraMat.getTpetra_CrsMatrixNonConst();
             
             W_tpetraMat->resumeFill();
+            int samePattern = 1;
             
             for (auto i=0; i<tpetraMatTpetra->getMap()->getLocalNumElements(); i++) {
                 typename Tpetra::CrsMatrix<SC,LO,GO,NO>::local_inds_host_view_type indices;  //ArrayView< const LO > indices
                 typename Tpetra::CrsMatrix<SC,LO,GO,NO>::values_host_view_type values;  //ArrayView< const LO > indices
                 tpetraMatTpetra->getLocalRowView( i, indices, values);
-                W_tpetraMat->replaceLocalValues( i,  indices, values);
+                size_t replaced = W_tpetraMat->replaceLocalValues( i,  indices, values);
+                if ( replaced != indices.extent(0) || W_tpetraMat->getNumEntriesInLocalRow(i) != indices.extent(0) )
+                    samePattern = 0;
             }
             W_tpetraMat->fillComplete();
+            // An operator kept from an earlier time step ("Skip Redundant Assembly") must still have the matrix's pattern:
+            // entries it does not have would be left out silently. A repeated time step then gets a new operator.
+            if ( !systemOperator_.is_null() ) {
+                if ( !W_tpetraMat->getColMap()->locallySameAs( *tpetraMatTpetra->getColMap() ) )
+                    samePattern = 0;
+                int samePatternEverywhere = 0;
+                Teuchos::reduceAll<int, int>( *this->comm_, Teuchos::REDUCE_MIN, samePattern, Teuchos::outArg(samePatternEverywhere) );
+                if ( samePatternEverywhere == 0 )
+                    systemOperator_ = Teuchos::null;
+                TEUCHOS_TEST_FOR_EXCEPTION( samePatternEverywhere == 0, std::runtime_error, "The sparsity pattern of the system matrix changed since the operator was created: set \"Skip Redundant Assembly\" to false.");
+            }
             
         }
         // 3) Compute preconditioner W_prec if needed

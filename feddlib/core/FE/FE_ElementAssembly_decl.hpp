@@ -181,7 +181,8 @@ class FE_ElementAssembly {
     void resetFailureAssemblyFEElements();
     /// Number of elements of this process that failed since the last reset; message: that of the first one
     int assemblyFEElementsFailed(std::string& message);
-    void postProcessing(std::string type, MultiVectorPtr_Type &postProcessingVec);
+    /// The field type of the elements' postprocessing data; compute: false takes the data of the previous call
+    void postProcessing(std::string type, MultiVectorPtr_Type &postProcessingVec, bool compute = true);
     std::vector<std::string> getPostDataNames();
     BlockMultiVectorPtr_Type getHistoryValues();
     void setHistoryValues(LO T, vec_dbl_Type history);

@@ -464,7 +464,7 @@ void SCI<SC,LO,GO,NO>::calculateNonLinResidualVec(std::string type, double time)
     }
 
     if(nonlinearExternalForce_)
-        computeSolidRHSInTime();
+        computeSolidRHSInTime( !this->parameterList_->sublist("General").get("Skip Redundant Assembly",false) ); // the residual does not need the load's tangent
 
     if (!type.compare("standard")){
         if(this->verbose_)
@@ -850,7 +850,7 @@ void SCI<SC,LO,GO,NO>::computeChemRHSInTime( ) const
 // This is equivalent to the FSI Structure part.
 // We add one additionale feature where we can distinguish between load or timestep
 template<class SC,class LO,class GO,class NO>
-void SCI<SC,LO,GO,NO>::computeSolidRHSInTime() const { // TODO: Rename because it computes only the forcing term and not the internal forces
+void SCI<SC,LO,GO,NO>::computeSolidRHSInTime(bool tangent) const { // TODO: Rename because it computes only the forcing term and not the internal forces
     //######################
     // RHS nach Newmark
     //######################
@@ -908,16 +908,18 @@ void SCI<SC,LO,GO,NO>::computeSolidRHSInTime() const { // TODO: Rename because i
 
                 MultiVectorConstPtr_Type d = this->solution_->getBlock(0);
                 d_rep_->importFromVector(d, true); 
-                MatrixPtr_Type A( new Matrix_Type (this->system_->getBlock(0,0)));
-                MatrixPtr_Type AKext(new Matrix_Type( this->getDomain(0)->getMapVecFieldUnique(), this->getDomain(0)->getDimension() * this->getDomain(0)->getApproxEntriesPerRow() ) );
-                MatrixPtr_Type Kext(new Matrix_Type( this->getDomain(0)->getMapVecFieldUnique(), this->getDomain(0)->getDimension() * this->getDomain(0)->getApproxEntriesPerRow()*2 ) );
-                MultiVectorPtr_Type Kext_vec;
+                MatrixPtr_Type Kext; // the load's tangent, null: not assembled
+                if (tangent)
+                    Kext = Teuchos::rcp( new Matrix_Type( this->getDomain(0)->getMapVecFieldUnique(), this->getDomain(0)->getDimension() * this->getDomain(0)->getApproxEntriesPerRow()*2 ) );
                 this->feFactory_->assemblyNonlinearSurfaceIntegralExternal(this->dim_, this->getDomain(0)->getFEType(),FERhs, d_rep_,Kext, funcParameter, this->problemTimeStructure_->getUnderlyingProblem()->rhsFuncVec_[0],this->parameterList_);
-                A->addMatrix(1.,AKext,0.);
-                Kext->addMatrix(1.,AKext,1.);
-
-                AKext->fillComplete(this->getDomain(0)->getMapVecFieldUnique(),this->getDomain(0)->getMapVecFieldUnique());
-                this->system_->addBlock(AKext,0,0);
+                if (tangent){
+                    MatrixPtr_Type A( new Matrix_Type (this->system_->getBlock(0,0)));
+                    MatrixPtr_Type AKext(new Matrix_Type( this->getDomain(0)->getMapVecFieldUnique(), this->getDomain(0)->getDimension() * this->getDomain(0)->getApproxEntriesPerRow() ) );
+                    A->addMatrix(1.,AKext,0.);
+                    Kext->addMatrix(1.,AKext,1.);
+                    AKext->fillComplete(this->getDomain(0)->getMapVecFieldUnique(),this->getDomain(0)->getMapVecFieldUnique());
+                    this->system_->addBlock(AKext,0,0);
+                }
 
             }
             else            
@@ -1222,7 +1224,9 @@ typename SCI<SC,LO,GO,NO>::BlockMultiVectorPtr_Type SCI<SC,LO,GO,NO>::getPostPro
     // Populate the BlockMultiVector with the requested fields
     for(int i = 0; i < requestedField.size(); i++) {
         MultiVectorPtr_Type fieldData = Teuchos::rcp(new MultiVector_Type(this->getDomain(0)->getMapUnique()));
-        this->feFactory_->postProcessing(requestedField[i], fieldData);
+        // the elements compute all fields at once
+        bool compute = i == 0 || !this->parameterList_->sublist("General").get("Skip Redundant Assembly",false);
+        this->feFactory_->postProcessing(requestedField[i], fieldData, compute);
         postProcess->addBlock(fieldData, i);
     }
 

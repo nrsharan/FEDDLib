@@ -6850,7 +6850,8 @@ void FE<SC,LO,GO,NO>::assemblyNonlinearSurfaceIntegralExternal(int dim,
                                     value1[dim*j+d] = stiffMat[rowLO][dim*j+d];	
                                 }
                             }  
-                            Kext->insertGlobalValues( row, columnIndices1(), value1() ); // Automatically adds entries if a value already exists 
+                            if (!Kext.is_null())
+                                Kext->insertGlobalValues( row, columnIndices1(), value1() ); // Automatically adds entries if a value already exists 
                         }
                     }
             
@@ -6872,7 +6873,8 @@ void FE<SC,LO,GO,NO>::assemblyNonlinearSurfaceIntegralExternal(int dim,
     // The residual of the load enters the right-hand side, while its tangent Kext is added to the
     // system (A + Kext): the right-hand side takes the negative residual
     f->scale(-1.);
-    Kext->fillComplete(this->domainVec_.at(FEloc)->getMapVecFieldUnique(),this->domainVec_.at(FEloc)->getMapVecFieldUnique());
+    if (!Kext.is_null())
+        Kext->fillComplete(this->domainVec_.at(FEloc)->getMapVecFieldUnique(),this->domainVec_.at(FEloc)->getMapVecFieldUnique());
 }
 
 
