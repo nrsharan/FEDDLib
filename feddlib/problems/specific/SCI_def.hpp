@@ -287,7 +287,7 @@ void SCI<SC,LO,GO,NO>::reAssemble(std::string type) const
         if (this->verbose_)
             std::cout << "-- Assembly (ComputeSolidRHSInTime)" << '\n';
           
-        computeSolidRHSInTime();
+        computeSolidRHSInTime( !this->parameterList_->sublist("General").get("Reuse Matrix Patterns",false) ); // the next tangent assembly adds the load's tangent
         return;
     }
     else if (type == "ComputeChemRHSInTime"){
@@ -377,10 +377,23 @@ void SCI<SC,LO,GO,NO>::reAssemble(std::string type) const
             this->system_.reset(new BlockMatrix_Type(1));
 
 
-        MatrixPtr_Type A(new Matrix_Type( this->getDomain(0)->getMapVecFieldUnique(), this->getDomain(0)->getDimension() * this->getDomain(0)->getApproxEntriesPerRow() ) );       
-        MatrixPtr_Type B(new Matrix_Type( this->getDomain(1)->getMapUnique(), this->getDomain(0)->getDimension() * this->getDomain(0)->getApproxEntriesPerRow() ) );
-        MatrixPtr_Type BT(new Matrix_Type(this->getDomain(0)->getMapVecFieldUnique(), this->getDomain(1)->getDimension() * this->getDomain(1)->getApproxEntriesPerRow() ) );
-        MatrixPtr_Type C(new Matrix_Type( this->getDomain(1)->getMapUnique(),this->getDomain(1)->getDimension() * this->getDomain(1)->getApproxEntriesPerRow() ));
+        // With "Reuse Matrix Patterns" the matrices of the last tangent get new values
+        bool reuseMatrices = !chemistryExplicit_ && this->parameterList_->sublist("General").get("Reuse Matrix Patterns",false);
+        MatrixPtr_Type A, B, BT, C;
+        if (reuseMatrices && !reusedMatrices_.is_null()){
+            A = reusedMatrices_->getBlock(0,0);
+            BT = reusedMatrices_->getBlock(0,1);
+            B = reusedMatrices_->getBlock(1,0);
+            C = reusedMatrices_->getBlock(1,1);
+            for (const MatrixPtr_Type& matrix : {A, B, BT, C})
+                matrix->resetValues();
+        }
+        else {
+            A = Teuchos::rcp( new Matrix_Type( this->getDomain(0)->getMapVecFieldUnique(), this->getDomain(0)->getDimension() * this->getDomain(0)->getApproxEntriesPerRow() )  );       
+            B = Teuchos::rcp( new Matrix_Type( this->getDomain(1)->getMapUnique(), this->getDomain(0)->getDimension() * this->getDomain(0)->getApproxEntriesPerRow() )  );
+            BT = Teuchos::rcp( new Matrix_Type(this->getDomain(0)->getMapVecFieldUnique(), this->getDomain(1)->getDimension() * this->getDomain(1)->getApproxEntriesPerRow() )  );
+            C = Teuchos::rcp( new Matrix_Type( this->getDomain(1)->getMapUnique(),this->getDomain(1)->getDimension() * this->getDomain(1)->getApproxEntriesPerRow() ) );
+        }
 
         // For implicit the system is ordered differently with solid block in 0,0 and diffusion in 1,1
         
@@ -390,6 +403,8 @@ void SCI<SC,LO,GO,NO>::reAssemble(std::string type) const
         systemTmp->addBlock(BT,0,1);
         systemTmp->addBlock(B,1,0);
         systemTmp->addBlock(C,1,1);
+        if (reuseMatrices)
+            reusedMatrices_ = systemTmp;
         
         MultiVectorConstPtr_Type c; 
         if(chemistryExplicit_)
@@ -464,7 +479,7 @@ void SCI<SC,LO,GO,NO>::calculateNonLinResidualVec(std::string type, double time)
     }
 
     if(nonlinearExternalForce_)
-        computeSolidRHSInTime( !this->parameterList_->sublist("General").get("Skip Redundant Assembly",false) ); // the residual does not need the load's tangent
+        computeSolidRHSInTime( !this->parameterList_->sublist("General").get("Skip Redundant Assembly",false) && !this->parameterList_->sublist("General").get("Reuse Matrix Patterns",false) ); // the residual does not need the load's tangent
 
     if (!type.compare("standard")){
         if(this->verbose_)
@@ -909,10 +924,15 @@ void SCI<SC,LO,GO,NO>::computeSolidRHSInTime(bool tangent) const { // TODO: Rena
                 MultiVectorConstPtr_Type d = this->solution_->getBlock(0);
                 d_rep_->importFromVector(d, true); 
                 MatrixPtr_Type Kext; // the load's tangent, null: not assembled
-                if (tangent)
+                bool addToSystem = tangent && !reusedMatrices_.is_null() && this->system_->getBlock(0,0)->hasFixedPattern(); // the load's couplings are among the elements'
+                if (addToSystem){
+                    Kext = this->system_->getBlock(0,0);
+                    Kext->resumeFill();
+                }
+                else if (tangent)
                     Kext = Teuchos::rcp( new Matrix_Type( this->getDomain(0)->getMapVecFieldUnique(), this->getDomain(0)->getDimension() * this->getDomain(0)->getApproxEntriesPerRow()*2 ) );
                 this->feFactory_->assemblyNonlinearSurfaceIntegralExternal(this->dim_, this->getDomain(0)->getFEType(),FERhs, d_rep_,Kext, funcParameter, this->problemTimeStructure_->getUnderlyingProblem()->rhsFuncVec_[0],this->parameterList_);
-                if (tangent){
+                if (tangent && !addToSystem){
                     MatrixPtr_Type A( new Matrix_Type (this->system_->getBlock(0,0)));
                     MatrixPtr_Type AKext(new Matrix_Type( this->getDomain(0)->getMapVecFieldUnique(), this->getDomain(0)->getDimension() * this->getDomain(0)->getApproxEntriesPerRow() ) );
                     A->addMatrix(1.,AKext,0.);

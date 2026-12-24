@@ -255,6 +255,11 @@ public:
 
 
     mutable BlockMatrixPtr_Type systemCombined_;
+    // "Reuse Matrix Patterns": systemCombined_ and its merged matrix are kept and get new values
+    bool refreshCombinedSystem() const;
+    mutable bool combinedSystemReusable_ = false;
+    mutable std::vector<MatrixEntryPositions<SC,LO,GO,NO> > systemPositions_; // of the system's blocks in the combined ones, by rows
+    mutable std::vector<MatrixEntryPositions<SC,LO,GO,NO> > massPositions_;
     mutable BlockMatrixPtr_Type systemMass_;
     mutable SmallMatrix<double> timeParameters_;
     SmallMatrix<int>        timeStepDef_;

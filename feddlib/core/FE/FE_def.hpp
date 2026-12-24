@@ -6851,7 +6851,7 @@ void FE<SC,LO,GO,NO>::assemblyNonlinearSurfaceIntegralExternal(int dim,
                                 }
                             }  
                             if (!Kext.is_null())
-                                Kext->insertGlobalValues( row, columnIndices1(), value1() ); // Automatically adds entries if a value already exists 
+                                TEUCHOS_TEST_FOR_EXCEPTION( !Kext->addGlobalValues( row, columnIndices1(), value1() ), std::runtime_error, "The matrix for the load's tangent has a fixed pattern that lacks one of its entries."); // Automatically adds entries if a value already exists 
                         }
                     }
             

@@ -1,6 +1,7 @@
 #ifndef BLOCKMATRIX_DECL_hpp
 #define BLOCKMATRIX_DECL_hpp
 
+#include "feddlib/core/LinearAlgebra/MatrixEntryPositions.hpp"
 #include <Teuchos_Tuple.hpp>
 #include <Thyra_BlockedLinearOpBase.hpp>
 #include <Thyra_DefaultBlockedLinearOp_decl.hpp>
@@ -75,6 +76,9 @@ public:
 
     void mergeBlockNew(UN blockRow, UN blockCol);
 
+    /// With true merge() keeps the merged matrix (the same object) and refreshes its values while the blocks keep their patterns
+    void setReusePattern(bool reuse){ reusePattern_ = reuse; };
+
     void determineLocalOffsets();
 
     void determineGlobalOffsets();
@@ -109,6 +113,13 @@ protected:
     MapPtr_Type mergedMap_;
     Teuchos::RCP<SmallMatrix<GOTuple_Type> > globalBlockOffsets_;
     Teuchos::RCP<SmallMatrix<LOTuple_Type> > localBlockOffsets_;
+
+private:
+    /// Refreshes the values of the merged matrix; false (on every process) if a block's pattern changed
+    bool refreshMergedMatrix();
+
+    bool reusePattern_ = false;
+    std::vector<MatrixEntryPositions<SC,LO,GO,NO> > entryPositions_; // of the blocks in the merged matrix, by rows
 };
 
 }

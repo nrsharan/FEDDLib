@@ -77,6 +77,36 @@ void Matrix<SC,LO,GO,NO>::insertGlobalValues(GO globalRow, const Teuchos::ArrayV
 }
 
 template <class SC, class LO, class GO, class NO>
+bool Matrix<SC,LO,GO,NO>::addGlobalValues(GO globalRow, const Teuchos::ArrayView< const GO > &cols, const Teuchos::ArrayView< const SC > &vals){
+
+    if (!matrix_->isLocallyIndexed()) {
+        matrix_->insertGlobalValues( globalRow, cols, vals );
+        return true;
+    }
+    return matrix_->sumIntoGlobalValues( globalRow, cols, vals ) == (LO) cols.size();
+}
+
+template <class SC, class LO, class GO, class NO>
+void Matrix<SC,LO,GO,NO>::resetValues(){
+    if (matrix_->isStaticGraph()) {
+        matrix_->resumeFill();
+        matrix_->setAllToScalar( Teuchos::ScalarTraits<SC>::zero() );
+    }
+    else
+        matrix_ = Teuchos::rcp( new TpetraMatrix_Type( matrix_->getCrsGraph() ) );
+}
+
+template <class SC, class LO, class GO, class NO>
+bool Matrix<SC,LO,GO,NO>::hasFixedPattern() const{
+    return matrix_->isStaticGraph();
+}
+
+template <class SC, class LO, class GO, class NO>
+typename Matrix<SC,LO,GO,NO>::TpetraMatrixPtr_Type Matrix<SC,LO,GO,NO>::getTpetraMatrixNonConst(){
+    return matrix_;
+}
+
+template <class SC, class LO, class GO, class NO>
 LO Matrix<SC,LO,GO,NO>::getNodeNumRows() const{
     return matrix_->getLocalNumRows();
 }

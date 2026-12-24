@@ -116,7 +116,40 @@ void BlockMatrix<SC,LO,GO,NO>::addBlock(const MatrixPtr_Type& matrix, int i, int
 }
 
 template <class SC, class LO, class GO, class NO>
+bool BlockMatrix<SC,LO,GO,NO>::refreshMergedMatrix(){
+
+    UN size = blockMatrix_.size();
+    if (entryPositions_.size() != size*size)
+        entryPositions_.assign( size*size, MatrixEntryPositions<SC,LO,GO,NO>() );
+
+    auto merged = mergedMatrix_->getTpetraMatrixNonConst();
+    int samePattern = 1;
+    for (UN i=0; i<size; i++) {
+        for (UN j=0; j<size; j++) {
+            if ( !blockMatrix_[i][j].is_null() && !entryPositions_[i*size+j].update( *blockMatrix_[i][j]->getTpetraMatrix(), *merged, (*globalBlockOffsets_)[i][j][0], (*globalBlockOffsets_)[i][j][1] ) )
+                samePattern = 0;
+        }
+    }
+    int samePatternEverywhere = 0;
+    Teuchos::reduceAll<int, int>( *mergedMap_->getComm(), Teuchos::REDUCE_MIN, samePattern, Teuchos::outArg(samePatternEverywhere) );
+    if (samePatternEverywhere == 0)
+        return false;
+
+    merged->setAllToScalar( Teuchos::ScalarTraits<SC>::zero() );
+    for (UN i=0; i<size; i++) {
+        for (UN j=0; j<size; j++) {
+            if ( !blockMatrix_[i][j].is_null() )
+                entryPositions_[i*size+j].add( Teuchos::ScalarTraits<SC>::one(), *blockMatrix_[i][j]->getTpetraMatrix(), *merged );
+        }
+    }
+    return true;
+}
+
+template <class SC, class LO, class GO, class NO>
 void BlockMatrix<SC,LO,GO,NO>::merge(){
+    if ( reusePattern_ && !mergedMatrix_.is_null() && refreshMergedMatrix() )
+        return;
+
     if ( mergedMap_.is_null() ) {
         blockMap_->merge();
         mergedMap_ = Teuchos::rcp_const_cast<Map_Type>(blockMap_->getMergedMap());

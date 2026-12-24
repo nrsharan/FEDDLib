@@ -113,6 +113,7 @@
         <Parameter name="Assemble Velocity Mass" type="bool" value="false"/>
         <Parameter name="Delete P1 Data" type="bool" value="false"/><!-- only for Monolithic and Newton -->
         <Parameter name="Skip Redundant Assembly" type="bool" value="false"/> <!-- {true, false} - time problems solved with NOX and the Monolithic preconditioner: keep the system operator of the first time step instead of assembling a residual and a tangent in every time step to create it (stops with an error if the sparsity pattern changes). SCI problems also leave the tangent of a solution-dependent load out of residuals and compute the postprocessing data once per output instead of once per field. The results do not change. -->
+        <Parameter name="Reuse Matrix Patterns" type="bool" value="false"/> <!-- {true, false} - SCI problems solved with NOX, the Monolithic preconditioner and implicit chemistry: the tangent, the combined and the merged system matrix are kept and get new values instead of being built and copied for every tangent. The results change by round-off only. -->
 
     
 

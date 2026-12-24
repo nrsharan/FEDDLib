@@ -91,9 +91,11 @@ void TimeProblem<SC,LO,GO,NO>::assemble( std::string type ) const{
     else{
         //we need to tell the problem about the last solution if we use extrapolation!
         problem_->assemble(type);
+        // With "Reuse Matrix Patterns" these do not change the system's matrices
+        bool systemUnchanged = this->parameterList_->sublist("General").get("Reuse Matrix Patterns",false) && ( type == "UpdateTime" || type == "UpdateMeshDisplacement" || type == "ComputeSolidRHSInTime" );
         if (timestepping=="External") 
             this->systemCombined_ = problem_->getSystem();
-        else
+        else if (!systemUnchanged)
             this->combineSystems();
     }
 }
@@ -108,10 +110,63 @@ void TimeProblem<SC,LO,GO,NO>::reAssembleAndFill( BlockMatrixPtr_Type bMat, std:
 }
 
 template<class SC,class LO,class GO,class NO>
+bool TimeProblem<SC,LO,GO,NO>::refreshCombinedSystem() const{
+
+    BlockMatrixPtr_Type system = problem_->getSystem();
+    int size = system->size();
+    if (!combinedSystemReusable_ || systemCombined_.is_null() || systemCombined_->size() != size)
+        return false;
+    systemPositions_.resize( size*size );
+    massPositions_.resize( size*size );
+
+    int samePattern = 1;
+    for (int i=0; i<size; i++) {
+        for (int j=0; j<size; j++) {
+            bool inSystem = system->blockExists(i,j);
+            bool inMass = systemMass_->blockExists(i,j);
+            if (!systemCombined_->blockExists(i,j)) {
+                if (inSystem || inMass)
+                    samePattern = 0;
+                continue;
+            }
+            auto combined = systemCombined_->getBlock(i,j)->getTpetraMatrix();
+            if (inSystem && !systemPositions_[i*size+j].update( *system->getBlock(i,j)->getTpetraMatrix(), *combined ))
+                samePattern = 0;
+            if (inMass && !massPositions_[i*size+j].update( *systemMass_->getBlock(i,j)->getTpetraMatrix(), *combined ))
+                samePattern = 0;
+        }
+    }
+    int samePatternEverywhere = 0;
+    Teuchos::reduceAll<int, int>( *this->comm_, Teuchos::REDUCE_MIN, samePattern, Teuchos::outArg(samePatternEverywhere) );
+    if (samePatternEverywhere == 0)
+        return false;
+
+    for (int i=0; i<size; i++) {
+        for (int j=0; j<size; j++) {
+            if (!systemCombined_->blockExists(i,j))
+                continue;
+            auto combined = systemCombined_->getBlock(i,j)->getTpetraMatrixNonConst();
+            combined->setAllToScalar( Teuchos::ScalarTraits<SC>::zero() );
+            if (systemMass_->blockExists(i,j))
+                massPositions_[i*size+j].add( massParameters_[i][j], *systemMass_->getBlock(i,j)->getTpetraMatrix(), *combined );
+            if (system->blockExists(i,j))
+                systemPositions_[i*size+j].add( timeParameters_[i][j], *system->getBlock(i,j)->getTpetraMatrix(), *combined );
+        }
+    }
+    return true;
+}
+
+template<class SC,class LO,class GO,class NO>
 void TimeProblem<SC,LO,GO,NO>::combineSystems() const{
+    bool reusePatterns = this->parameterList_->sublist("General").get("Reuse Matrix Patterns",false);
+    if (reusePatterns && refreshCombinedSystem())
+        return;
+
     BlockMatrixPtr_Type tmpSystem = problem_->getSystem();
     int size = tmpSystem->size();
     systemCombined_.reset( new BlockMatrix_Type ( size ) );
+    systemCombined_->setReusePattern( reusePatterns );
+    combinedSystemReusable_ = reusePatterns;
 
     for (int i=0; i<size; i++) {
         DomainConstPtr_Type dom = this->getDomain(i);
@@ -1442,6 +1497,8 @@ void TimeProblem<SC,LO,GO,NO>::evalModelImplMonolithic( const Thyra::ModelEvalua
             
             Teuchos::RCP<TpetraMatrix_Type> tpetraMatTpetra = W_systemTpetraNonConst; //xTpetraMat.getTpetra_CrsMatrixNonConst();
             
+            // With "Reuse Matrix Patterns" the operator is the merged matrix itself, which has the new values already
+            if ( W_tpetraMat.getRawPtr() != tpetraMatTpetra.getRawPtr() ) {
             W_tpetraMat->resumeFill();
             int samePattern = 1;
             
@@ -1464,6 +1521,7 @@ void TimeProblem<SC,LO,GO,NO>::evalModelImplMonolithic( const Thyra::ModelEvalua
                 if ( samePatternEverywhere == 0 )
                     systemOperator_ = Teuchos::null;
                 TEUCHOS_TEST_FOR_EXCEPTION( samePatternEverywhere == 0, std::runtime_error, "The sparsity pattern of the system matrix changed since the operator was created: set \"Skip Redundant Assembly\" to false.");
+            }
             }
             
         }

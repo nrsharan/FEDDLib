@@ -186,6 +186,9 @@ Displacement and von Mises stress then differ by less than 1e-6 (relative L2, at
 to 2e-4), which are more than 100 times smaller than the von Mises stress.
 
 - `Skip Redundant Assembly` true (`General`): no repeated assembly.
+- `Reuse Matrix Patterns` true (`General`): the system matrices are kept and get new
+  values. Not part of the times above; from 540 to 545 s it took the tangent assembly
+  from 85 to 49 s and the run from 391 to 321 s, with all fields within 1e-7.
 - `Predictor` `Linear` (`Timestepping Parameter`; default `Constant`): a time
   step's Newton iteration starts from the extrapolated last time step.
 - `Forcing Term Maximum Tolerance` 0.01 (`solverParameters.xml`; 0.001 in the cases).

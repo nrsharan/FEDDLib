@@ -682,6 +682,9 @@ void FE_ElementAssembly<SC,LO,GO,NO>::assemblyAceDeformDiffu(int dim,
     SmallMatrix<SC> Binv(dim);
 
 
+    // Matrices that are used again have all couplings of the elements, not only those that are nonzero now
+    bool fullPattern = params->sublist("General").get("Reuse Matrix Patterns",false);
+
     for (UN T=0; T<assemblyFEElements_.size(); T++) {
 		vec_dbl_Type solution(0);
 
@@ -713,7 +716,7 @@ void FE_ElementAssembly<SC,LO,GO,NO>::assemblyAceDeformDiffu(int dim,
            // elementMatrix->print();
 			assemblyFEElements_[T]->advanceNewtonStep(); // n genereal non linear solver step
 			
-			addFeBlockMatrix(A, elementMatrix, elementsSolid->getElement(T), elementsSolid->getElement(T), mapSolid, mapChem, problemDisk);
+			addFeBlockMatrix(A, elementMatrix, elementsSolid->getElement(T), elementsSolid->getElement(T), mapSolid, mapChem, problemDisk, fullPattern);
 
           
 
@@ -933,7 +936,9 @@ void FE_ElementAssembly<SC,LO,GO,NO>::assemblyAceDeformDiffuBlock(int dim,
 
 */
 template <class SC, class LO, class GO, class NO>
-void FE_ElementAssembly<SC,LO,GO,NO>::addFeBlockMatrix(BlockMatrixPtr_Type &A, SmallMatrixPtr_Type elementMatrix, FiniteElement element1, FiniteElement element2, MapConstPtr_Type mapFirstRow,MapConstPtr_Type mapSecondRow, tuple_disk_vec_ptr_Type problemDisk){
+void FE_ElementAssembly<SC,LO,GO,NO>::addFeBlockMatrix(BlockMatrixPtr_Type &A, SmallMatrixPtr_Type elementMatrix, FiniteElement element1, FiniteElement element2, MapConstPtr_Type mapFirstRow,MapConstPtr_Type mapSecondRow, tuple_disk_vec_ptr_Type problemDisk, bool fullPattern){
+
+		bool added = true;
 		
 		int numDisk = problemDisk->size();
 
@@ -960,7 +965,7 @@ void FE_ElementAssembly<SC,LO,GO,NO>::addFeBlockMatrix(BlockMatrixPtr_Type &A, S
 		                columnIndices1[j] = GO ( dofs1 * mapFirstRow->getGlobalElement( element1.getNode(j) ) + d );
 						value1[j] = (*elementMatrix)[dofs1*i+di][dofs1*j+d];	
 					}
-			  		A->getBlock(0,0)->insertGlobalValues( row, columnIndices1(), value1() ); // Automatically adds entries if a value already exists 
+			  		added = A->getBlock(0,0)->addGlobalValues( row, columnIndices1(), value1() ) && added; // Automatically adds entries if a value already exists 
 				}          
             }
 		}
@@ -975,10 +980,10 @@ void FE_ElementAssembly<SC,LO,GO,NO>::addFeBlockMatrix(BlockMatrixPtr_Type &A, S
                 for(int d=0; d<dofs2; d++){
                     for (UN j=0; j < columnIndices2.size(); j++){
                         double tmpValue =  (*elementMatrix)[offset+dofs2*i+di][offset+dofs2*j+d];
-                        if(std::fabs(tmpValue) > 1.e-13){
+                        if(fullPattern || std::fabs(tmpValue) > 1.e-13){
                             columnIndex[0] = GO ( dofs2 * mapSecondRow->getGlobalElement( element2.getNode(j) ) + d );
                             value[0] = tmpValue;
-                            A->getBlock(1,1)->insertGlobalValues( row, columnIndex(), value() ); // Automatically adds entries if a value already exists 
+                            added = A->getBlock(1,1)->addGlobalValues( row, columnIndex(), value() ) && added; // Automatically adds entries if a value already exists 
 
                         }
                     }
@@ -994,7 +999,7 @@ void FE_ElementAssembly<SC,LO,GO,NO>::addFeBlockMatrix(BlockMatrixPtr_Type &A, S
                         value2[j] = (*elementMatrix)[i*dofs1+di][offset+j*dofs2+d];			    				    		
                         columnIndices2[j] =GO (dofs2* mapSecondRow->getGlobalElement( element2.getNode(j) )+d);
                     }
-                    A->getBlock(0,1)->insertGlobalValues( row, columnIndices2(), value2() ); // Automatically adds entries if a value already exists                            
+                    added = A->getBlock(0,1)->addGlobalValues( row, columnIndices2(), value2() ) && added; // Automatically adds entries if a value already exists                            
                 }
             }      
 		}
@@ -1007,26 +1012,13 @@ void FE_ElementAssembly<SC,LO,GO,NO>::addFeBlockMatrix(BlockMatrixPtr_Type &A, S
                         value1[i] = (*elementMatrix)[offset+j*dofs2+di][dofs1*i+d];			    				    		
                         columnIndices1[i] =GO (dofs1* mapFirstRow->getGlobalElement( element1.getNode(i) )+d);
                     }
-                    A->getBlock(1,0)->insertGlobalValues( row, columnIndices1(), value1() ); // Automatically adds entries if a value already exists                       
+                    added = A->getBlock(1,0)->addGlobalValues( row, columnIndices1(), value1() ) && added; // Automatically adds entries if a value already exists                       
                 }    
             }  
 		}
 
-
+		TEUCHOS_TEST_FOR_EXCEPTION( !added, std::runtime_error, "addFeBlockMatrix: the matrix has a fixed pattern that lacks an entry of an element.");
 }
-
-
-/*!
-
- \brief Assembly of Jacobian for NavierStokes 
-@param[in] dim Dimension
-@param[in] FEType FE Discretization
-@param[in] degree Degree of basis function
-@param[in] A Resulting matrix
-@param[in] callFillComplete If Matrix A should be completely filled at end of function
-@param[in] FELocExternal 
-
-*/
 
 template <class SC, class LO, class GO, class NO>
 void FE_ElementAssembly<SC,LO,GO,NO>::assemblyNavierStokes(int dim,

@@ -88,6 +88,22 @@ public:
     void insertGlobalValues (GO globalRow, const Teuchos::ArrayView< const GO > &cols, const Teuchos::ArrayView< const SC > &vals);
 
 	/*!
+		\brief Adds values in global row 'globalRow': inserts them while the matrix has no fixed pattern, otherwise (hasFixedPattern()) adds them to its entries.
+		\return false if the fixed pattern lacks one of the entries (rows of other processes are only checked there)
+	*/
+    bool addGlobalValues (GO globalRow, const Teuchos::ArrayView< const GO > &cols, const Teuchos::ArrayView< const SC > &vals);
+
+	/*!
+		\brief Prepares a fill complete matrix for new values with the same pattern (see hasFixedPattern()), all values zero
+	*/
+    void resetValues();
+
+	/*!
+		\brief Whether the matrix was made from a finished pattern, as by resetValues(). Only then can values also be added to rows of other processes after resumeFill(): Tpetra inserts these on their process otherwise, although there is no room for new entries.
+	*/
+    bool hasFixedPattern() const;
+
+	/*!
 		\brief Returns the local number of rows.
 		
 	*/
@@ -175,6 +191,8 @@ public:
 		\brief Return matrix in Tpetra Format.
 	*/
     TpetraMatrixConstPtr_Type getTpetraMatrix() const;
+
+    TpetraMatrixPtr_Type getTpetraMatrixNonConst();
     
 	/*!
 		Tpetra Matrix Matrix Multiply

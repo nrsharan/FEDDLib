@@ -243,6 +243,7 @@ private:
     mutable int failedElements_ = 0;
     mutable Teuchos::RCP<TimeSteppingTools> savedTimeSteppingTool_; // state kept by saveStepState()
     bool chemistryExplicit_;
+    mutable BlockMatrixPtr_Type reusedMatrices_; // of the last tangent, for the next one ("Reuse Matrix Patterns")
     bool externalForce_;
     bool nonlinearExternalForce_;
 
