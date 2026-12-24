@@ -1250,10 +1250,32 @@ void DAESolverInTime<SC,LO,GO,NO>::advanceInTimeSCI()
     // crosses one is reported.
     std::vector<double> switchTimes = materialSwitchTimes();
 
+    // The initial guess of a time step's Newton iteration ("Predictor"): Constant (default) is the solution
+    // u_n the time step starts from; Linear extrapolates the last time step, u_n + dt / dt_n (u_n - u_{n-1}).
+    // Linear falls back to Constant where the rate may jump or is unknown: in the first time step (also
+    // after a restart), in one that starts at a segment's start or where a smooth-muscle response switches,
+    // and when a time step is repeated.
+    std::string predictor = parameterList_->sublist("Timestepping Parameter").get("Predictor", std::string("Constant"));
+    TEUCHOS_TEST_FOR_EXCEPTION( predictor != "Constant" && predictor != "Linear", std::runtime_error, "Predictor must be Constant or Linear, not " + predictor + ".");
+    bool linearPredictor = predictor == "Linear";
+    BlockMultiVectorPtr_Type solutionN;   // u_n
+    BlockMultiVectorPtr_Type solutionNm1; // u_{n-1}, null if there is nothing to extrapolate
+    double dtLastStep = 0.;               // dt_n
+
     while(timeSteppingTool_->continueTimeStepping())
     {
         // The time this time step starts from, its segment, and whether the segment adapts its step size
         double timeStart = timeSteppingTool_->currentTime();
+        if (linearPredictor){
+            solutionNm1 = solutionN;
+            solutionN = Teuchos::rcp( new BlockMultiVector_Type( problemTime_->getSolution() ) );
+            for (double switchTime : switchTimes)
+                if (std::fabs(switchTime - timeStart) < timeTolerance(switchTime))
+                    solutionNm1 = Teuchos::null;
+            for (const auto& segment : timeSegments)
+                if (std::fabs(segment[0] - timeStart) < timeTolerance(segment[0]))
+                    solutionNm1 = Teuchos::null;
+        }
         getActiveTimeSegment(timeSegments, timeStart, activeSegmentNumber);
         bool adaptive = activeSegmentNumber != -1 && timeSegments[activeSegmentNumber][4] > 0.5;
         if (adaptive && activeSegmentNumber != adaptiveSegment){ // a segment starts with its dt
@@ -1445,6 +1467,12 @@ void DAESolverInTime<SC,LO,GO,NO>::advanceInTimeSCI()
         double time = timeSteppingTool_->currentTime();
         problemTime_->updateTime ( time ); // Synchronize timestep to the timeProblem timestepper (t_n+1)
         
+        // After everything that needs u_n as the solution (previous time steps, element state)
+        if (attempt == 0 && !solutionNm1.is_null() && dtLastStep > 0.){
+            double ratio = dt / dtLastStep;
+            problemTime_->getSolution()->update( -ratio, *solutionNm1, 1. + ratio );
+        }
+
         NonLinearSolver<SC, LO, GO, NO> nlSolver(parameterList_->sublist("General").get("Linearization","FixedPoint"));
         nlSolver.setDivergenceFactor(adaptive && !acceptingUnconverged ? divergenceFactor : 0.);
         nlSolver.setAcceptMaxNonLinIts(acceptingUnconverged);
@@ -1558,6 +1586,7 @@ void DAESolverInTime<SC,LO,GO,NO>::advanceInTimeSCI()
         repeatedTimeSteps++;
         }
 
+        dtLastStep = dt;
         // This time step converged. After enough of them in a row the step size grows again, up to
         // the segment's maximum.
         if (adaptive){

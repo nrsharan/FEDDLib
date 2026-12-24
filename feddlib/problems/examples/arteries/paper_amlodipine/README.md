@@ -176,6 +176,30 @@ Two parameters of `main.cpp` are new and default to the paper's behaviour:
 `Inflow Concentration` (2.0) and `Axial Stretch` (0.0; the end faces and rings
 get the axial displacement `Axial Stretch` × z, ramped up like the pressure).
 
+## Faster settings (optional)
+
+None of these is on in the cases, which keep the settings of the runs they
+belong to. Together they took dan with the drug from 0 to 560 s in 3446 s instead
+of 7878 s (one node, 40 ranks, 2026-12-24), with the same 338 time steps.
+Displacement and von Mises stress then differ by less than 1e-6 (relative L2, at
+550 s), the other stresses by less than 3e-6, except the axial shear stresses (up
+to 2e-4), which are more than 100 times smaller than the von Mises stress.
+
+- `Skip Redundant Assembly` true (`General`): no repeated assembly.
+- `Predictor` `Linear` (`Timestepping Parameter`; default `Constant`): a time
+  step's Newton iteration starts from the extrapolated last time step.
+- `Forcing Term Maximum Tolerance` 0.01 (`solverParameters.xml`; 0.001 in the cases).
+- `Level Combination` `Multiplicative`
+  (`preconditionerParameters_Structure.xml`; `Additive` in the cases). This needs
+  a corrected FROSch: in the Trilinos used here (a49b2403a77) its multiplicative
+  operator uses a null pointer and leaves out a term.
+- Single-precision local solves need a changed Amesos2 and
+  `FEDD_PARDISO_SINGLE=1` in the environment.
+
+`Predictor` starts from a larger residual, so the relative residual test
+(`relNonLinTol`) is met later or at a larger residual, and more time steps end on
+the update test (`updateTol`).
+
 ## Output of a run
 
 - `d_s`, `c` and `PostprocessingData` (`.h5` with `.xmf` for ParaView):
