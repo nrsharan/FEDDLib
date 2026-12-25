@@ -198,7 +198,9 @@ to 2e-4), which are more than 100 times smaller than the von Mises stress.
   a corrected FROSch: in the Trilinos used here (a49b2403a77) its multiplicative
   operator uses a null pointer and leaves out a term.
 - Single-precision local solves need a changed Amesos2 and
-  `FEDD_PARDISO_SINGLE=1` in the environment.
+  `FEDD_PARDISO_SINGLE=1` in the environment. Set `Flexible Gmres` true
+  (`solverParameters.xml`) with them. Without it (as in the times above) about half of
+  the linear solves miss their tolerance, and NOX uses the step anyway.
 
 `Predictor` starts from a larger residual, so the relative residual test
 (`relNonLinTol`) is met later or at a larger residual, and more time steps end on
