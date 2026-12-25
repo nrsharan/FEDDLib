@@ -682,8 +682,9 @@ void FE_ElementAssembly<SC,LO,GO,NO>::assemblyAceDeformDiffu(int dim,
     SmallMatrix<SC> Binv(dim);
 
 
-    // Matrices that are used again have all couplings of the elements, not only those that are nonzero now
-    bool fullPattern = params->sublist("General").get("Reuse Matrix Patterns",false);
+    // Both options use a matrix or the operator again in later time steps: it needs all couplings of the elements,
+    // not only those that are nonzero now
+    bool fullPattern = params->sublist("General").get("Reuse Matrix Patterns",false) || params->sublist("General").get("Skip Redundant Assembly",false);
 
     for (UN T=0; T<assemblyFEElements_.size(); T++) {
 		vec_dbl_Type solution(0);
