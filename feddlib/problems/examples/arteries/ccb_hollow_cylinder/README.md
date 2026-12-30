@@ -94,8 +94,29 @@ coarse basis (`Reuse: Coarse Basis`), which it then took from the failed
 attempt's first matrix (differences at the Newton tolerance).
 
 Adaptive time stepping needs the NOX linearization and a nonlinear structure
-model. A run with adaptive segments takes the structure's inertia coefficient
-from each time step's size (otherwise it is that of the first time step).
+model.
+
+Inertia: with `Load Stepping` false (`Parameter`) the structure has inertia
+(Newmark, `beta` and `gamma` in `Timestepping Parameter`); with true it is
+quasi-static. A run with inertia needs the structure's density, `Density`
+directly in the list `Parameter Solid` of the simulation parameters, in the
+units of the mesh and the stresses:
+
+```xml
+<ParameterList name="Parameter Solid">
+    <Parameter name="Density" type="double" value="1.06e-6"/> <!-- kg/mm^3 -->
+</ParameterList>
+```
+
+The `Density` of the materials (`materialParameters.xml`) does not set it: the
+constrained mixture element uses that one as the reference density of growth.
+A time step whose residual is not a finite number ends the run, or is repeated
+in an adaptive segment.
+With the usual `beta` 0.25 and `gamma` 0.5, time steps much longer than the
+structure's oscillations leave a small undamped change of sign from step to
+step; `beta` 0.3025 and `gamma` 0.6 damp it. A restart with inertia takes the
+size of the last time step before it from its time segment, so that time step
+must not have been shortened to end at the segment's end.
 
 The active response, growth and reorientation of the smooth-muscle elements
 are switched on for a time step when its midpoint lies in one of their

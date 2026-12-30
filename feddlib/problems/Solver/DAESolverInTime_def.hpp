@@ -1299,10 +1299,9 @@ void DAESolverInTime<SC,LO,GO,NO>::advanceInTimeSCI()
         }
         timeSteppingTool_->dt_= dt; // At this point DAESolver time stepper has t_n and accurate dt value
         sci->timeSteppingTool_->dt_ = dt; // At this point SCI time stepper has t_n and accurate dt value
-        if (anyAdaptiveSegment){ // the structure's inertia with this time step's size (otherwise that of the first one)
-            massCoeffSCI[0][0] = 1./(dt*dt*beta);
-            this->problemTime_->setTimeParameters(massCoeffSCI, problemCoeffSCI);
-        }
+        // The structure's inertia with this time step's size
+        massCoeffSCI[0][0] = 1./(dt*dt*beta);
+        this->problemTime_->setTimeParameters(massCoeffSCI, problemCoeffSCI);
         if(approxEqual(timeSteppingTool_->currentTime(), 0.0)){ // First time step
             timeSteppingTool_->dt_prev_= dt;
             sci->timeSteppingTool_->dt_prev_= dt;
@@ -1475,8 +1474,15 @@ void DAESolverInTime<SC,LO,GO,NO>::advanceInTimeSCI()
         AceGenInterface::newErrorLogStep();
 #endif
 
-        if (!adaptive)
+        if (!adaptive){
+            // Without adaptive time stepping the time step cannot be repeated: stop instead of going on with
+            // a solution that is not a number
+            int notFinite = std::isfinite(nlSolver.finalResidualNorm()) ? 0 : 1;
+            int notFiniteAnywhere = 0;
+            Teuchos::reduceAll<int, int>( *this->comm_, Teuchos::REDUCE_MAX, 1, &notFinite, &notFiniteAnywhere );
+            TEUCHOS_TEST_FOR_EXCEPTION( notFiniteAnywhere != 0, std::runtime_error, "The time step from t = " << timeStart << " with dt = " << dt << " failed: the residual is not a finite number.");
             break;
+        }
 
         // Whether the time step failed, decided alike on every process. Without the divergence test a
         // Newton iteration can blow up and then stop on a small update ("converged" with ||F|| = 1e17),

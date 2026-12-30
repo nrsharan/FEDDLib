@@ -86,6 +86,19 @@ tribits_copy_files_to_binary_dir(data_linElas
 )
 
 # -----------
+# Newmark time stepping
+# -----------
+tribits_add_executable(
+	newmarkUnitTest
+	SOURCES newmarkUnitTest.cpp
+)
+tribits_add_test(
+	newmarkUnitTest
+	NAME newmark_variableTimeStep
+	NUM_MPI_PROCS 4
+)
+
+# -----------
 # Stokes
 # -----------
 tribits_add_executable(

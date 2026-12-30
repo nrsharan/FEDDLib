@@ -885,6 +885,7 @@ void TimeProblem<SC,LO,GO,NO>::saveState(){
     copyBlockMultiVectorArray<SC,LO,GO,NO>( velocityPreviousTimesteps_, savedVelocityPreviousTimesteps_ );
     copyBlockMultiVectorArray<SC,LO,GO,NO>( accelerationPreviousTimesteps_, savedAccelerationPreviousTimesteps_ );
     savedTime_ = time_;
+    savedNewmarkTimeIncrement_ = newmarkTimeIncrement_;
 }
 
 template<class SC,class LO,class GO,class NO>
@@ -896,6 +897,7 @@ void TimeProblem<SC,LO,GO,NO>::restoreState(){
     copyBlockMultiVectorArray<SC,LO,GO,NO>( savedVelocityPreviousTimesteps_, velocityPreviousTimesteps_ );
     copyBlockMultiVectorArray<SC,LO,GO,NO>( savedAccelerationPreviousTimesteps_, accelerationPreviousTimesteps_ );
     time_ = savedTime_;
+    newmarkTimeIncrement_ = savedNewmarkTimeIncrement_;
 }
 
 template<class SC,class LO,class GO,class NO>
@@ -922,6 +924,14 @@ void TimeProblem<SC,LO,GO,NO>::updateSystemMassMultiPreviousStep(int nmbSteps){
 template<class SC,class LO,class GO,class NO>
 void TimeProblem<SC,LO,GO,NO>::updateSolutionNewmarkPreviousStep(double dt, double beta, double gamma)
 {
+    // dt is the size of the time step that starts now. u' and u'' are computed below for the end of the
+    // finished time step, with the size of that one: the dt of the previous call or, in the first call
+    // after a restart, that of the last time step before the restart time.
+    double dtFinished = newmarkTimeIncrement_;
+    if(dtFinished <= 0. && parameterList_->sublist("Timestepping Parameter").get("Restart",false))
+        dtFinished = getPreviousTimeIncrement(parameterList_->sublist("Timestepping Parameter").get("Time step", 0.0));
+    newmarkTimeIncrement_ = dt;
+
     // ########################
     // Fuer die Newmark-Variable u (displacement)
     // ########################
@@ -1041,6 +1051,7 @@ void TimeProblem<SC,LO,GO,NO>::updateSolutionNewmarkPreviousStep(double dt, doub
     if(newmarkUpdate)
     {
         // ########################
+        // (dt: the size of the finished time step, dtFinished)
         // u'_{n+1} = \frac{gamma}{dt*beta}*(u_{n+1} - u_n) + (1 - \frac{gamma}{beta})*u'_n + dt*\frac{beta - 0.5*gamma}{beta}*u''_n, vgl. MA
         // ########################
 
@@ -1061,14 +1072,14 @@ void TimeProblem<SC,LO,GO,NO>::updateSolutionNewmarkPreviousStep(double dt, doub
         tmpVector1.at(0) = Teuchos::rcp(new BlockMultiVector_Type(solutionPreviousTimesteps_.at(0)));
 
         // Funktionsaufruf: Update(ScalarA, A, ScalarThis) => this = ScalarThis*this + ScalarA*A
-        tmpVector1.at(0)->update(-gamma/(dt*beta), *(solutionPreviousTimesteps_.at(1)), gamma/(dt*beta));
+        tmpVector1.at(0)->update(-gamma/(dtFinished*beta), *(solutionPreviousTimesteps_.at(1)), gamma/(dtFinished*beta));
 
         // Berechne (1 - \frac{gamma}{beta})*u'_n
         velocityPreviousTimesteps_.at(0)->scale(1.0 - (gamma/beta));
 
         // Addiere noch \tmpVector1 + dt*\frac{beta - 0.5*gamma}{beta}*u''_n HINZU
         // Funktionsaufruf: Update(ScalarA, A, ScalarB, B, ScalarThis) => this = ScalarThis*this + ScalarA*A + ScalarB*B
-        velocityPreviousTimesteps_.at(0)->update(1.0, *(tmpVector1.at(0)), dt*((beta - 0.5*gamma)/(beta)), *(accelerationPreviousTimesteps_.at(0)), 1.0);
+        velocityPreviousTimesteps_.at(0)->update(1.0, *(tmpVector1.at(0)), dtFinished*((beta - 0.5*gamma)/(beta)), *(accelerationPreviousTimesteps_.at(0)), 1.0);
 
 
         // ########################
@@ -1083,14 +1094,14 @@ void TimeProblem<SC,LO,GO,NO>::updateSolutionNewmarkPreviousStep(double dt, doub
         tmpVector2.at(0) = Teuchos::rcp(new BlockMultiVector_Type(solutionPreviousTimesteps_.at(0)));
 
         // Funktionsaufruf: Update(ScalarA, A, ScalarThis) => this = ScalarThis*this + ScalarA*A
-        tmpVector2.at(0)->update(-1.0/(dt*dt*beta), *(solutionPreviousTimesteps_.at(1)), 1.0/(dt*dt*beta));
+        tmpVector2.at(0)->update(-1.0/(dtFinished*dtFinished*beta), *(solutionPreviousTimesteps_.at(1)), 1.0/(dtFinished*dtFinished*beta));
 
         // Berechne -\frac{0.5 - beta}{beta}*u''_n. ACHTUNG VORZEICHEN!!!
         accelerationPreviousTimesteps_.at(0)->scale(-(0.5 - beta)/beta);
 
         // Addiere noch \tmpVector2 - \frac{1}{dt*beta})*u'_n HINZU
         // Funktionsaufruf: Update(ScalarA, A, ScalarB, B, ScalarThis) => this = ScalarThis*this + ScalarA*A + ScalarB*B
-        accelerationPreviousTimesteps_.at(0)->update(1.0, *(tmpVector2.at(0)), -1.0/(dt*beta), *(velocityOld.at(0)), 1.0);
+        accelerationPreviousTimesteps_.at(0)->update(1.0, *(tmpVector2.at(0)), -1.0/(dtFinished*beta), *(velocityOld.at(0)), 1.0);
 
     }
      // #######
