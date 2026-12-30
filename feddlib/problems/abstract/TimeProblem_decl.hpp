@@ -200,6 +200,9 @@ public:
     // mit Hilfe der Newmark-Vorschrift aktualisieren.
     // BEACHTE: Wir haben u als primaere Variable (die Variable nach der das GLS geloest wird),
     // anstatt klassischerweise u''. Fuer die Umformungen siehe MA.
+    /// To be called once at the start of each time step; dt is the size of the time step that starts.
+    /// u' and u'' of the finished time step are computed with the size of that one, i.e. the dt of
+    /// the previous call, so the size may change from step to step.
     void updateSolutionNewmarkPreviousStep(double dt, double beta, double gamma);
 
     BlockMultiVectorPtr_Type getSolutionPreviousTimestep();
@@ -345,6 +348,7 @@ private:
     std::set<std::string> exportsWritten_; // files and times (or checkpoints) written by checkForExportAndExport()
     bool restartValuesImported_ = false; // importRestartValues() ran
     bool restartNewmarkUpdate_ = false; // after a restart: the imported Newmark state is that of t_{r-1} and is updated (see updateSolutionNewmarkPreviousStep)
+    double newmarkTimeIncrement_ = 0.; // size of the time step updateSolutionNewmarkPreviousStep() was last called for
     BlockMultiVectorPtrArray_Type restartMassSolutions_; // after a restart: the products M_i u_i of the checkpoint (see updateMultistepRhsFSI)
     int timeStepsSinceRestart_ = 0; // time steps of updateMultistepRhsFSI after the one that read restartMassSolutions_
     // State kept by saveState()
@@ -353,6 +357,7 @@ private:
     BlockMultiVectorPtrArray_Type savedVelocityPreviousTimesteps_;
     BlockMultiVectorPtrArray_Type savedAccelerationPreviousTimesteps_;
     double savedTime_ = 0.;
+    double savedNewmarkTimeIncrement_ = 0.;
 
 };
 }

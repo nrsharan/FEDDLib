@@ -286,7 +286,13 @@ void SCI<SC,LO,GO,NO>::reAssemble(std::string type) const
     else if (type == "ComputeSolidRHSInTime"){
         if (this->verbose_)
             std::cout << "-- Assembly (ComputeSolidRHSInTime)" << '\n';
-          
+
+        // The time loop asks for this once, at the start of a time step: update u and compute u' and u''
+        // at that time with Newmark's formulas. This must not happen in computeSolidRHSInTime(), which a
+        // nonlinear external force also calls in every evaluation of the residual and the tangent.
+        if (!loadStepping_)
+            this->problemTimeStructure_->updateSolutionNewmarkPreviousStep(timeSteppingTool_->get_dt(), timeSteppingTool_->get_beta(), timeSteppingTool_->get_gamma());
+
         computeSolidRHSInTime();
         return;
     }
@@ -863,9 +869,6 @@ void SCI<SC,LO,GO,NO>::computeSolidRHSInTime() const { // TODO: Rename because i
     coeffTemp.at(0) = 1.0;
     
     if( loadStepping_ == false){
-        // Update u und berechne u' und u'' mit Hilfe der Newmark-Vorschrift
-        this->problemTimeStructure_->updateSolutionNewmarkPreviousStep(dt, beta, gamma);
-        
         // Stelle die rechte Seite des zeitdiskretisierten Systems auf (ohne f_{n+1}).
         // Bei Newmark lautet dies:
         // M*[\frac{1}{dt^2*beta}*u_n + \frac{1}{dt*beta}*u'_n + \frac{0.5 - beta}{beta}*u''_n],
@@ -963,7 +966,15 @@ void SCI<SC,LO,GO,NO>::setSolidMassmatrix( MatrixPtr_Type& massmatrix ) const
     //######################
     // Massematrix
     //######################
-    double density = this->problemTimeStructure_->getParameterList()->sublist("Parameter").get("Density",1.0);
+    // The density of the structure's inertia is "Density" in the structure problem's list "Parameter",
+    // which the main programs fill from the list "Parameter Solid" of the problem (simulation) file. The
+    // elements' own "Density" (in the lists of the materials) is a different input: the constrained mixture
+    // element uses it as the reference density of growth. There is no default for a dynamic run, since the
+    // value depends on the units (soft tissue: about 1.06e-6 kg/mm^3 or 1.06e3 kg/m^3).
+    Teuchos::ParameterList& structureParameters = this->problemTimeStructure_->getParameterList()->sublist("Parameter");
+    const Teuchos::ParameterEntry* densityEntry = structureParameters.getEntryPtr("Density"); // (get() with a default adds the entry)
+    TEUCHOS_TEST_FOR_EXCEPTION( !loadStepping_ && (densityEntry == nullptr || densityEntry->isDefault()), std::runtime_error, "SCI with inertia (Load Stepping false) needs the density of the structure: 'Density' (double) directly in the list 'Parameter Solid' of the problem file, in the units of the mesh and the stresses. The 'Density' of a material does not set it.");
+    double density = structureParameters.get("Density",1.0);
 
     int size = this->problemTimeStructure_->getSystem()->size();
 
@@ -982,6 +993,8 @@ void SCI<SC,LO,GO,NO>::setSolidMassmatrix( MatrixPtr_Type& massmatrix ) const
             massmatrix->scale(density);
             if(loadStepping_ == true)
                 massmatrix->scale(0.0);
+            else if (this->verbose_)
+                std::cout << " SCI: the structure has inertia, with the density " << density << std::endl;
 
             massmatrix->fillComplete( this->problemTimeStructure_->getDomain(0)->getMapVecFieldUnique(), this->problemTimeStructure_->getDomain(0)->getMapVecFieldUnique());
 

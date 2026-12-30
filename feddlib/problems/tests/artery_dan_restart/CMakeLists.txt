@@ -58,6 +58,26 @@ if(TPL_ENABLE_AceGENInterface)
       FAIL_FAST
   )
 
+  # artery_restart_dynamic: the same with inertia (Load Stepping false) and a time step size that
+  # changes, at the restart time and after it (see simulationParameters_short_dynamic.xml)
+  TRIBITS_ADD_ADVANCED_TEST(
+      artery_restart_dynamic
+      OVERALL_WORKING_DIRECTORY TEST_NAME
+      TEST_0 COPY_FILES_TO_TEST_DIR materialParameters_dan.xml preconditionerParameters_Chemistry.xml
+          preconditionerParameters_Structure.xml simulationParameters_short_dynamic.xml
+          simulationParameters_short_dynamic_restart.xml solverParameters.xml
+      TEST_1 COPY_FILES_TO_TEST_DIR artery_h_0_8_L_0_25_clean.mesh
+          SOURCE_DIR ${CMAKE_SOURCE_DIR}/meshes
+      TEST_2 EXEC artery_dan_restart
+          ARGS --simulationsParameters=simulationParameters_short_dynamic.xml
+          NUM_MPI_PROCS 4
+      TEST_3 EXEC artery_dan_restart
+          ARGS --simulationsParameters=simulationParameters_short_dynamic_restart.xml
+          NUM_MPI_PROCS 4
+      OVERALL_NUM_MPI_PROCS 4
+      FAIL_FAST
+  )
+
   TRIBITS_ADD_ADVANCED_TEST(
       artery_dan_restart
       OVERALL_WORKING_DIRECTORY TEST_NAME
@@ -84,12 +104,14 @@ TRIBITS_COPY_FILES_TO_BINARY_DIR(data_artery_dan_restart
 	SOURCE_FILES materialParameters_dan.xml preconditionerParameters_Chemistry.xml
 	preconditionerParameters_Structure.xml simulationParameters.xml simulationParameters_restart.xml
 	simulationParameters_short.xml simulationParameters_short_restart.xml simulationParameters_short_adaptive.xml
-	simulationParameters_short_adaptive_restart.xml solverParameters.xml
+	simulationParameters_short_adaptive_restart.xml simulationParameters_short_dynamic.xml
+	simulationParameters_short_dynamic_restart.xml solverParameters.xml
 	DEST_DIR ${CMAKE_CURRENT_BINARY_DIR}
 	DEST_FILES materialParameters_dan.xml preconditionerParameters_Chemistry.xml
 	preconditionerParameters_Structure.xml simulationParameters.xml simulationParameters_restart.xml
 	simulationParameters_short.xml simulationParameters_short_restart.xml simulationParameters_short_adaptive.xml
-	simulationParameters_short_adaptive_restart.xml solverParameters.xml
+	simulationParameters_short_adaptive_restart.xml simulationParameters_short_dynamic.xml
+	simulationParameters_short_dynamic_restart.xml solverParameters.xml
 	EXEDEPS artery_dan_restart
 )
 
